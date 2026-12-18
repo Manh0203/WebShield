@@ -8,7 +8,7 @@ WebShield là cổng đăng ký học phần mẫu có hàng đợi, lịch sử
 2. Mở PowerShell tại thư mục có `start.ps1` rồi chạy lệnh dưới đây. Lần đầu cần Internet để tải image và thư viện.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\start.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
 Nếu Windows chặn script vừa tải, kiểm tra nội dung trước khi dùng `Unblock-File -LiteralPath .\start.ps1`. Script tạo `.env` với khóa ngẫu nhiên nếu chưa có, giữ nguyên dữ liệu đã tạo và mở [trang chủ](http://localhost:8080/). Nếu cổng bận, thêm `-Port 8081` vào cuối lệnh.
