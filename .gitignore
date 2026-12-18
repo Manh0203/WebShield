@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.venv/
+.vscode/
+security-gateway/logs/*
+!security-gateway/logs/.gitkeep
+cloud-deployment/certs/
+.idea/

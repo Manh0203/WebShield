@@ -1,0 +1,10 @@
+-- WebShield AI — Database Schema Note
+--
+-- Schema changes are owned by Alembic revisions in `application/backend/migrations/`.
+-- The backend image runs `alembic upgrade head` before starting FastAPI.
+--
+-- Do not maintain duplicate DDL here. Add a new migration revision when a model
+-- changes; existing Postgres volumes are upgraded in place without data reset.
+--
+--   To seed or re-seed demo records inside the backend container:
+--     docker compose exec backend python -m app.seed

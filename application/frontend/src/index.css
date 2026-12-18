@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+button,summary{cursor:pointer}
+button:disabled{cursor:default;opacity:.55}
+button, input, select{font-family:inherit}
+button:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+main .rounded-2xl{border-radius:10px}
+main .rounded-xl{border-radius:7px}
+.portal-nav button,.portal-tab{padding:8px 12px;border-radius:6px;font-weight:600;font-size:14px}
+.portal-nav button:hover,.portal-tab:hover,.person:hover{background:var(--soft)}
+.portal-nav [aria-current],.portal-tab[aria-pressed=true],.portal-tab[aria-current],.person[aria-pressed=true]{background:var(--soft);color:var(--accent)}
+.campus{max-width:1080px;margin:auto;padding:4vw 24px}
+.campus-intro{display:grid;grid-template-columns:1.3fr 1fr;align-items:center;gap:32px;padding:18px 0 48px}
+.campus-intro svg{color:var(--accent)}
+.campus h1{font: bold clamp(30px,3.5vw,48px)/1.2 "Segoe UI",Arial,sans-serif;letter-spacing:-.04em;margin:15px 0}
+.campus-intro p{line-height:1.65;color:var(--muted);max-width:480px}
+.campus-intro .eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--accent)}
+.sheet{padding:24px;background:var(--paper);border:1px solid var(--line);border-radius:10px;min-width:0;font-size:14px}
+.sheet h2{font-size:18px;font-weight:650}
+.sheet p{color:var(--muted);margin-top:5px}
+.accounts .sheet{display:flex;flex-direction:column;align-items:stretch;gap:16px;overflow-wrap:anywhere}
+.accounts label{display:block;font-weight:600}
+.accounts input{display:block;margin:6px 0;padding:10px 12px;width:100%;min-width:0;border-radius:6px;border:1px solid var(--line);font-weight:400}
+.accounts button,.enter{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;gap:10px;background:var(--accent);color:var(--contrast);border-radius:6px;padding:10px 16px;font-weight:600;align-self:flex-start}
+.accounts button.caution{color:var(--danger);background:var(--paper);border:1px solid currentColor}
+.accounts button.person{overflow-wrap:anywhere;display:block;background:transparent;color:inherit;width:100%;text-align:left;border-radius:0;border-bottom:1px solid var(--line);font-weight:400}
+.accounts button.person:is(:hover,[aria-pressed=true]){background:var(--soft)}
+.enter{margin-top:22px}
+.enter svg{color:inherit}
+.technical{margin-top:26px;color:var(--muted);font-size:14px}
+.technical summary{padding:16px 0;border-top:1px solid var(--line);margin-bottom:10px}
+@media(max-width:760px){.campus-intro{display:block;padding-bottom:26px}.campus-intro>svg{display:none}.portal-nav{order:3;width:100%}.sheet{padding:16px}.campus{padding:15px}.portal-tab{font-size:13px}}
+
+.permission-page select{display:block;width:100%;margin:6px 0;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:inherit}
+.permission-page button.secondary{background:var(--soft);color:var(--accent)}
+.permission-page form.flex button{align-self:center}
+.permission-page form.grid button{justify-self:start}
+.permission-page .person span.block{color:var(--muted)}

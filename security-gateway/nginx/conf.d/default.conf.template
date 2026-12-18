@@ -1,0 +1,58 @@
+server_tokens ${SERVER_TOKENS};
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    '' close;
+}
+
+server {
+    listen ${PORT} default_server;
+    server_name ${SERVER_NAME};
+    client_max_body_size 10m;
+    error_log /dev/stderr warn;
+    error_log /var/log/modsecurity/nginx_error.log warn;
+
+    # Nginx can safely handle this method itself without forwarding it upstream.
+    if ($request_method = TRACE) {
+        return 405;
+    }
+
+    # Internal event ingestion must only be reachable over the Docker network.
+    location ^~ /internal/ {
+        return 404;
+    }
+
+    # Public API calls go to FastAPI. Keep the URI, IP, auth, and telemetry headers intact.
+    location /api/ {
+        modsecurity_transaction_id "$request_id";
+        include includes/security-headers.conf;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Request-ID $request_id;
+        proxy_set_header X-Client-Protocol $server_protocol;
+        proxy_set_header X-Gateway-Key "";
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header X-Interaction-Telemetry $http_x_interaction_telemetry;
+        proxy_set_header X-Challenge-Verified $http_x_challenge_verified;
+        limit_req zone=api_per_ip burst=45 nodelay;
+        limit_req_status 429;
+        access_log /var/log/modsecurity/nginx_api_access.log webshield_api;
+        resolver 127.0.0.11 valid=10s ipv6=off;
+        set $api_origin http://backend:8000;
+        proxy_pass $api_origin;
+    }
+
+    # The frontend container serves the React application.
+    location / {
+        if ($request_method !~ ^(GET|HEAD|OPTIONS|POST)$) { return 405; }
+        include includes/security-headers.conf;
+        include includes/cors.conf;
+        include includes/proxy_backend.conf;
+        access_log /var/log/modsecurity/nginx_site_access.log webshield_api;
+        index index.html index.htm;
+        root /usr/share/nginx/html;
+    }
+
+    include includes/location_common.conf;
+}

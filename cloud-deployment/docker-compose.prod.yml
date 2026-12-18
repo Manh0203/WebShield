@@ -1,0 +1,21 @@
+# Production override for cloud deployment:
+# Run from repo root:
+#   docker compose -f docker-compose.yml -f cloud-deployment/docker-compose.prod.yml up -d --build
+services:
+  frontend:
+    build:
+      args:
+        VITE_DEMO: "false"
+  backend:
+    environment:
+      ENABLE_DOCS: "false"
+      AUTO_SEED: "false"
+      SECURITY_EVENT_RETENTION_DAYS: ${SECURITY_EVENT_RETENTION_DAYS:-30}
+  gateway:
+    environment:
+      SERVER_NAME: ${SERVER_NAME:?Set SERVER_NAME to the hostname covered by the TLS certificate}
+    ports: !override
+      - "${GATEWAY_TLS_PORT:-443}:8443"
+    volumes:
+      - ./security-gateway/nginx/conf.d/tls-server.conf.template:/etc/nginx/templates/conf.d/tls-server.conf.template:ro
+      - ${TLS_CERT_DIR:-./cloud-deployment/certs}:/etc/nginx/certs:ro

@@ -1,0 +1,138 @@
+name: webshieldteam
+services:
+  log-volume-init:
+    image: alpine:3.21
+    command: ["sh", "-c", "chown 101:101 /var/log/modsecurity && chmod 755 /var/log/modsecurity && chmod 700 /var/lib/log-adapter"]
+    volumes:
+      - gateway_logs:/var/log/modsecurity
+      - gateway_event_queue:/var/lib/log-adapter
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - database
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./application/backend
+    restart: unless-stopped
+    environment:
+      TRUSTED_GATEWAY_HOST: gateway
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      SECRET_KEY: ${SECRET_KEY}
+      GATEWAY_KEY: ${GATEWAY_KEY}
+      ENABLE_DOCS: ${ENABLE_DOCS:-true}
+      AUTO_SEED: ${AUTO_SEED:-true}
+      SECURITY_EVENT_RETENTION_DAYS: ${SECURITY_EVENT_RETENTION_DAYS:-30}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - internal
+      - database
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  frontend:
+    build: ./application/frontend
+    restart: unless-stopped
+    networks:
+      - internal
+
+  gateway:
+    image: owasp/modsecurity-crs:4.31.0-nginx-202612100312
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      SERVER_NAME: ${SERVER_NAME:-localhost}
+      SERVER_TOKENS: "off"
+      METRICS_ALLOW_FROM: ${METRICS_ALLOW_FROM:-127.0.0.1/32}
+      METRICS_DENY_FROM: ${METRICS_DENY_FROM:-all}
+      BACKEND: http://frontend:80
+      ALLOWED_METHODS: "GET HEAD POST OPTIONS PUT PATCH DELETE"
+      MODSEC_RULE_ENGINE: "On"
+      MODSEC_REQ_BODY_ACCESS: "On"
+      MODSEC_AUDIT_ENGINE: "RelevantOnly"
+      MODSEC_AUDIT_LOG_FORMAT: "JSON"
+      MODSEC_AUDIT_LOG_PARTS: "ABFHZ"
+      MODSEC_AUDIT_LOG_TYPE: "Serial"
+      MODSEC_AUDIT_LOG: "/var/log/modsecurity/audit.log"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-H", "Host: localhost", "http://127.0.0.1:8080/healthz"]
+      interval: 8s
+      timeout: 4s
+      retries: 10
+      start_period: 15s
+    volumes:
+      - ./security-gateway/nginx/conf.d/default.conf.template:/etc/nginx/templates/conf.d/default.conf.template:ro
+      - ./security-gateway/nginx/conf.d/api-rate-limit.conf.template:/etc/nginx/templates/conf.d/api-rate-limit.conf.template:ro
+      - ./security-gateway/nginx/templates/includes/security-headers.conf.template:/etc/nginx/templates/includes/security-headers.conf.template:ro
+      - ./security-gateway/nginx/templates/includes/location_common.conf.template:/etc/nginx/templates/includes/location_common.conf.template:ro
+      - gateway_logs:/var/log/modsecurity
+    depends_on:
+      log-volume-init:
+        condition: service_completed_successfully
+      frontend:
+        condition: service_started
+      backend:
+        condition: service_healthy
+    networks:
+      - internal
+
+  log-adapter:
+    build: ./security-gateway/log-adapter
+    restart: unless-stopped
+    environment:
+      BACKEND_INTERNAL_URL: http://backend:8000/internal/events
+      GATEWAY_KEY: ${GATEWAY_KEY}
+      MODSEC_AUDIT_LOG: /var/log/modsecurity/audit.log
+      NGINX_API_ACCESS_LOG: /var/log/modsecurity/nginx_api_access.log
+      NGINX_SITE_ACCESS_LOG: /var/log/modsecurity/nginx_site_access.log
+      EVENT_QUEUE_PATH: /var/lib/log-adapter/pending.jsonl
+      EVENT_QUEUE_RETENTION_DAYS: ${SECURITY_EVENT_RETENTION_DAYS:-30}
+    volumes:
+      - gateway_logs:/var/log/modsecurity:ro
+      - gateway_event_queue:/var/lib/log-adapter
+    depends_on:
+      gateway:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      - internal
+
+volumes:
+  postgres_data:
+  gateway_logs:
+  gateway_event_queue:
+
+networks:
+  database:
+    internal: true
+  internal:
+    driver: bridge
