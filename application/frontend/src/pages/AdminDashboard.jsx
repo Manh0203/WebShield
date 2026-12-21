@@ -1,3 +1,4 @@
+import CreateCourseForm from '../components/CreateCourseForm';
 import Permissions from './Permissions';
 import {Accounts} from '../components/Accounts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -473,7 +474,7 @@ export default function AdminDashboard({
             { id: 'events', label: `Sự kiện (${apiOnline ? eventTotal : events.length})`, icon: ShieldAlert },
             { id: 'blocked', label: `Danh sách chặn (${blockedList.length})`, icon: Lock },
             ...(apiOnline ? [{id:'students',label:'Sinh viên',icon:Users}] : []),
-            ...(apiOnline && currentUser.role==='admin' ? [{id:'permissions',label:'Phân quyền',icon:Lock}] : []),
+            ...(apiOnline && currentUser.role==='admin' ? [{ id: 'courses', label: 'Học phần', icon: Plus }, { id: 'permissions', label: 'Phân quyền', icon: Lock }] : []),
             { id: 'settings', label: 'Chính sách', icon: Sliders },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -497,7 +498,7 @@ export default function AdminDashboard({
         </div>
 
         <div className="flex items-center gap-2">
-          {apiOnline && !['students','permissions'].includes(activeTab) && (
+          {apiOnline && !['students', 'permissions', 'courses'].includes(activeTab) && (
             <button
               onClick={() => {
                 if (activeTab === 'overview') fetchOverview(true);
@@ -535,6 +536,9 @@ export default function AdminDashboard({
         </div>
       </div>
 
+      {apiOnline && activeTab === 'courses' && currentUser.role === 'admin' && (
+        <CreateCourseForm theme={theme} onAuthFailure={onHandleApiFailure} />
+      )}
       {activeTab==='permissions' && currentUser.role==='admin' &&
         <Permissions currentUser={currentUser} notify={addToast} fail={onHandleApiFailure}/>}
       {activeTab==='students' && <Accounts notify={addToast} fail={onHandleApiFailure}/>}

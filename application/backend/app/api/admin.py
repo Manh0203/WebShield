@@ -2,12 +2,13 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.security import get_client_ip, require_soc
+from app.core.security import get_client_ip, require_admin, require_soc
 from app.database.connection import get_db
-from app.models import BlockedEntity, SecurityEvent, User
-from app.schemas.api import BlockCreateRequest, SettingsUpdateRequest
+from app.models import BlockedEntity, Course, SecurityEvent, User
+from app.schemas.api import BlockCreateRequest, CourseCreateRequest, SettingsUpdateRequest
 from app.services.risk_engine import create_block, get_or_create_settings
 
 router = APIRouter(prefix="/api/admin", tags=["Admin SOC"])
@@ -386,3 +387,22 @@ def update_settings(
         "risk_threshold_block": cfg.risk_threshold_block,
         "mode": cfg.mode,
     }
+
+
+
+@router.post("/courses", status_code=201, dependencies=[Depends(require_admin)])
+def create_course(payload: CourseCreateRequest, db: Session = Depends(get_db)):
+    course = Course(**payload.model_dump(), registered=0)
+    db.add(course)
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        if db.scalar(select(Course.id).where(Course.code == payload.code)) is None:
+            raise
+        raise HTTPException(
+            status_code=409,
+            detail={"error": "COURSE_CODE_EXISTS", "message": "Mã học phần đã tồn tại."},
+        ) from error
+    db.refresh(course)
+    return {"id": course.id, **payload.model_dump(), "registered": course.registered}

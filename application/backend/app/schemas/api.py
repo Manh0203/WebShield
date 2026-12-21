@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
 
 class LoginRequest(BaseModel):
@@ -14,6 +14,15 @@ class StudentSignupRequest(BaseModel):
     username: str = Field(min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_.-]+$")
     full_name: str = Field(min_length=2, max_length=100)
     password: str = Field(min_length=8, max_length=128)
+
+
+class CourseCreateRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    code: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+    credits: int = Field(strict=True, gt=0, le=2147483647)
+    capacity: int = Field(strict=True, gt=0, le=2147483647)
+    schedule: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
 
 
 class RegistrationCreateRequest(BaseModel):
