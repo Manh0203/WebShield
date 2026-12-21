@@ -214,18 +214,19 @@ class DurableEventQueue:
     def flush(self, max_events: int = 100) -> None:
         sent = 0
         retained = deque(payload for payload in self.pending if not self._expired(payload))
-        if len(retained) != len(self.pending):
+        expired = len(retained) != len(self.pending)
+        if expired:
             self.pending = retained
             self.keys = {self._key(payload) for payload in self.pending}
-            self._rewrite()
         while self.pending and sent < max_events:
             payload = self.pending[0]
             if not _post_event(payload):
-                return
+                break
             self.pending.popleft()
             self.keys.discard(self._key(payload))
-            self._rewrite()
             sent += 1
+        if sent or expired:
+            self._rewrite()
 
     def _rewrite(self) -> None:
         temporary_path = f"{self.path}.tmp"
@@ -376,6 +377,23 @@ class FileTailer:
         self.path = path
         self.offset = 0
         self.inode = None
+        self.checkpoint = EVENT_QUEUE_PATH + "." + os.path.basename(path) + ".cursor"
+        try:
+            with open(self.checkpoint, encoding="ascii") as cursor:
+                self.inode, self.offset = map(int, cursor.read().split())
+        except (OSError, ValueError):
+            pass
+        self.saved = (self.inode, self.offset)
+
+    def save_position(self) -> None:
+        position = (self.inode, self.offset)
+        if position == self.saved or self.inode is None:
+            return
+        temporary = self.checkpoint + ".tmp"
+        with open(temporary, "w", encoding="ascii") as cursor:
+            cursor.write(f"{self.inode} {self.offset}")
+        os.replace(temporary, self.checkpoint)
+        self.saved = position
 
     def read_new_lines(self) -> list[str]:
         if not os.path.exists(self.path):
@@ -407,6 +425,11 @@ def main() -> None:
     event_queue = DurableEventQueue(EVENT_QUEUE_PATH)
 
     while True:
+        # Leave enough queue space for one audit and two access log batches.
+        if len(event_queue.pending) + 2500 > EVENT_QUEUE_MAX_EVENTS and EVENT_QUEUE_MAX_EVENTS >= 2500:
+            event_queue.flush()
+            time.sleep(0.5)
+            continue
         for line in modsec_tailer.read_new_lines():
             payload = parse_modsec_line(line)
             if payload:
@@ -423,7 +446,24 @@ def main() -> None:
                 bot_event = bot_detector.observe(entry)
                 if bot_event:
                     event_queue.enqueue(bot_event)
+                elif (
+                    entry["method"] == "GET"
+                    and entry["path"] in {"/", "/index.html"}
+                    and entry["status"] in {200, 304}
+                    and entry["request_id"]
+                ):
+                    # Record page visits without filling the SOC feed with static assets.
+                    entry.pop("upstream_status")
+                    event_queue.enqueue({
+                        **entry,
+                        "action": "allowed",
+                        "rule_id": "SITE-VISIT",
+                        "rule_msg": "Web portal opened",
+                    })
 
+        # Advance cursors only after the events are durable.
+        for tailer in [modsec_tailer, *access_tailers]:
+            tailer.save_position()
         event_queue.flush()
 
         time.sleep(0.5)

@@ -86,30 +86,46 @@ export default function AdminDashboard({
     }
   }, [apiOnline, timeRange, setSettings, onHandleApiFailure]);
 
-  const fetchEvents = useCallback(async (showSpinner = false) => {
-    if (!apiOnline) {
-      return;
-    }
-    if (showSpinner) setLoading(true);
-    try {
-      const res = await apiClient.get('/admin/events', {
-        params: {
-          type: typeFilter !== 'all' ? typeFilter : undefined,
-          action: actionFilter !== 'all' ? actionFilter : undefined,
-          min_risk: minRisk > 0 ? minRisk : undefined,
-          q: searchTerm.trim() || undefined,
-          page: eventPage,
-          page_size: 20,
-        },
-      });
-      setEvents(res.data.items || []);
-      setEventTotal(res.data.total || 0);
-    } catch (err) {
-      onHandleApiFailure(normalizeApiError(err));
-    } finally {
-      if (showSpinner) setLoading(false);
-    }
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  useEffect(() => {
+    if (!apiOnline || activeTab !== 'events') return;
+    const controller = new AbortController();
+    let timer;
+    const refresh = async () => {
+
+      try {
+        const res = await apiClient.get('/admin/events', {
+          signal: controller.signal,
+          params: {
+            type: typeFilter !== 'all' ? typeFilter : undefined,
+            action: actionFilter !== 'all' ? actionFilter : undefined,
+            min_risk: minRisk > 0 ? minRisk : undefined,
+            q: searchTerm.trim() || undefined,
+            page: eventPage,
+            page_size: 20,
+          },
+        });
+        if (controller.signal.aborted) return;
+        setEvents(res.data.items || []);
+        setEventTotal(res.data.total || 0);
+      } catch (err) {
+        if (!controller.signal.aborted) onHandleApiFailure(normalizeApiError(err));
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          timer = window.setTimeout(refresh, 3000);
+        }
+      }
+    };
+    refresh();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+      setLoading(false);
+    };
   }, [
+    activeTab,
+    refreshVersion,
     apiOnline,
     typeFilter,
     actionFilter,
@@ -151,20 +167,6 @@ export default function AdminDashboard({
           setLiveSeries(tsRes.data.points || []);
           setTopIps(ipRes.data.items || []);
           setSettings(cfgRes.data);
-        } else if (activeTab === 'events') {
-          const res = await apiClient.get('/admin/events', {
-            params: {
-              type: typeFilter !== 'all' ? typeFilter : undefined,
-              action: actionFilter !== 'all' ? actionFilter : undefined,
-              min_risk: minRisk > 0 ? minRisk : undefined,
-              q: searchTerm.trim() || undefined,
-              page: eventPage,
-              page_size: 20,
-            },
-          });
-          if (cancelled) return;
-          setEvents(res.data.items || []);
-          setEventTotal(res.data.total || 0);
         } else if (activeTab === 'blocked') {
           const res = await apiClient.get('/admin/blocked');
           if (cancelled) return;
@@ -499,7 +501,7 @@ export default function AdminDashboard({
             <button
               onClick={() => {
                 if (activeTab === 'overview') fetchOverview(true);
-                else if (activeTab === 'events') fetchEvents(true);
+                else if (activeTab === 'events') setRefreshVersion(value => value + 1);
                 else if (activeTab === 'blocked') fetchBlocked(true);
               }}
               style={{ borderColor: theme.border, backgroundColor: theme.card, color: theme.ink }}

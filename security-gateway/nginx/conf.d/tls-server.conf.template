@@ -41,6 +41,7 @@ server {
     }
 
     location / {
+        modsecurity_transaction_id "$request_id";
         if ($request_method !~ ^(GET|HEAD|OPTIONS|POST)$) { return 405; }
         include includes/security-headers.conf;
         include includes/cors.conf;

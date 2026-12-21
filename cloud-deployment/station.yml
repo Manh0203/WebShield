@@ -1,0 +1,21 @@
+services:
+  backend:
+    environment:
+      AUTO_SEED: "false"
+      ENABLE_DOCS: "false"
+  frontend:
+    build:
+      args:
+        VITE_DEMO: "false"
+  gateway:
+    ports: !reset []
+    volumes:
+      - ./cloud-deployment/station-ip.conf:/etc/nginx/conf.d/station-ip.conf:ro
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    network_mode: service:gateway
+    command: tunnel --no-autoupdate --url http://127.0.0.1:8080
+    depends_on:
+      gateway:
+        condition: service_healthy
+    profiles: [public]
