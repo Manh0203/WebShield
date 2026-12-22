@@ -1,4 +1,4 @@
-import CreateCourseForm from '../components/CreateCourseForm';
+import CourseManagement from '../components/CourseManagement';
 import Permissions from './Permissions';
 import {Accounts} from '../components/Accounts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -537,7 +537,7 @@ export default function AdminDashboard({
       </div>
 
       {apiOnline && activeTab === 'courses' && currentUser.role === 'admin' && (
-        <CreateCourseForm theme={theme} onAuthFailure={onHandleApiFailure} />
+        <CourseManagement theme={theme} onAuthFailure={onHandleApiFailure} />
       )}
       {activeTab==='permissions' && currentUser.role==='admin' &&
         <Permissions currentUser={currentUser} notify={addToast} fail={onHandleApiFailure}/>}

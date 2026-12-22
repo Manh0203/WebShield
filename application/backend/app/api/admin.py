@@ -5,9 +5,11 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.api.accounts import record
+from app.api.courses import remove_registration, serialize_course
 from app.core.security import get_client_ip, require_admin, require_soc
 from app.database.connection import get_db
-from app.models import BlockedEntity, Course, SecurityEvent, User
+from app.models import BlockedEntity, Course, Registration, SecurityEvent, User
 from app.schemas.api import BlockCreateRequest, CourseCreateRequest, SettingsUpdateRequest
 from app.services.risk_engine import create_block, get_or_create_settings
 
@@ -405,4 +407,56 @@ def create_course(payload: CourseCreateRequest, db: Session = Depends(get_db)):
             detail={"error": "COURSE_CODE_EXISTS", "message": "Mã học phần đã tồn tại."},
         ) from error
     db.refresh(course)
-    return {"id": course.id, **payload.model_dump(), "registered": course.registered}
+    return serialize_course(course)
+
+
+
+@router.get("/courses", dependencies=[Depends(require_admin)])
+def list_courses(db: Session = Depends(get_db)):
+    courses = db.scalars(select(Course).order_by(Course.id.desc()))
+    return {"items": [serialize_course(course) for course in courses]}
+
+
+@router.get("/courses/{course_id}", dependencies=[Depends(require_admin)])
+def course_details(course_id: int, db: Session = Depends(get_db)):
+    course = db.get(Course, course_id)
+    if not course:
+        raise HTTPException(404, "Không tìm thấy học phần.")
+    rows = db.execute(
+        select(Registration.id, Registration.user_id, User.username, User.full_name, Registration.registered_at)
+        .join(User, User.id == Registration.user_id)
+        .where(Registration.course_id == course_id)
+        .order_by(Registration.registered_at, Registration.id)
+    )
+    return {
+        "course": serialize_course(course),
+        "registrations": [
+            {**row._mapping, "registered_at": _iso(row.registered_at)} for row in rows
+        ],
+    }
+
+
+@router.delete("/courses/{course_id}/registrations/{registration_id}")
+def cancel_course_registration(
+    course_id: int,
+    registration_id: int,
+    request: Request,
+    student_id: int = Query(gt=0),
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    enrollment = db.execute(
+        select(User, Course.code)
+        .join(Registration, Registration.user_id == User.id)
+        .join(Course, Course.id == Registration.course_id)
+        .where(
+            Registration.id == registration_id,
+            Registration.course_id == course_id,
+            Registration.user_id == student_id,
+        )
+    ).one_or_none()
+    if not enrollment:
+        raise HTTPException(404, "Không tìm thấy đăng ký trong học phần này.")
+    student, code = enrollment
+    record(db, request, admin, student, f"Hủy đăng ký học phần {code} (đăng ký {registration_id})")
+    return remove_registration(db, registration_id, student.id)

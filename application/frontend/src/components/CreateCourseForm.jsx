@@ -9,7 +9,7 @@ const fields = [
   { name: 'schedule', label: 'Lịch học', maxLength: 150 },
 ];
 
-export default function CreateCourseForm({ theme, onAuthFailure }) {
+export default function CreateCourseForm({ theme, onAuthFailure, onCreated }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState(null);
@@ -36,6 +36,7 @@ export default function CreateCourseForm({ theme, onAuthFailure }) {
     try {
       const { data } = await apiClient.post('/admin/courses', payload);
       setCreated(data);
+      onCreated();
       form.reset();
     } catch (err) {
       const failure = normalizeApiError(err);

@@ -13,7 +13,7 @@ from app.services.risk_engine import check_dynamic_rate_limit, evaluate_registra
 router = APIRouter(prefix="/api", tags=["Courses & Registrations"], dependencies=[Depends(require_student)])
 
 
-def _serialize_course(c: Course) -> dict:
+def serialize_course(c: Course) -> dict:
     return {
         "id": c.id,
         "code": c.code,
@@ -103,7 +103,7 @@ def list_courses(
     ).all()
 
     return {
-        "items": [_serialize_course(c) for c in items],
+        "items": [serialize_course(c) for c in items],
         "page": page,
         "page_size": page_size,
         "total": total,
@@ -122,7 +122,7 @@ def get_course(
             status_code=404,
             detail={"error": "NOT_FOUND", "message": "Không tìm thấy học phần."},
         )
-    return _serialize_course(course)
+    return serialize_course(course)
 
 
 @router.post("/registrations", status_code=201)
@@ -250,7 +250,7 @@ def list_my_registrations(
         "items": [
             {
                 "id": reg.id,
-                "course": _serialize_course(course),
+                "course": serialize_course(course),
                 "registered_at": reg.registered_at.isoformat().replace("+00:00", "Z"),
             }
             for reg, course in rows
@@ -272,7 +272,7 @@ def list_my_waitlist_entries(
         "items": [
             {
                 "id": entry.id,
-                "course": _serialize_course(db.get(Course, entry.course_id)),
+                "course": serialize_course(db.get(Course, entry.course_id)),
                 "queued_at": entry.queued_at.isoformat().replace("+00:00", "Z"),
                 "position": _queue_position(db, entry),
             }
